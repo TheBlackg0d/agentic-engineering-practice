@@ -5,24 +5,23 @@ Follow these rules whenever you write or change tests for the Taskr API.
 ## File naming
 
 - One test file per resource, named `<resource>.test.js` in lowercase plural, in `tests/`: `tests/tasks.test.js`, `tests/projects.test.js`, `tests/tags.test.js`.
-- Don't copy the existing `tests/userTest.js` and `tests/test-projects.js` names. They are a known inconsistency that will be standardized.
-- Jest only runs files that match `testMatch` in `package.json`. `tests/*.test.js` is already covered, so this naming needs no config change.
+- Jest only runs files matching `tests/*.test.js` (`testMatch` in `package.json`), so any other name is silently skipped.
 
 ## Tools and database
 
 - Use **Jest** as the test runner and **supertest** to send HTTP requests to the app.
-- Tests run against an **in-memory SQLite database**, so no external setup is needed. `DB.js` uses `:memory:` when `NODE_ENV` is `test`.
-- Set `process.env.NODE_ENV = 'test'` on the first line, **before** requiring the app or `DB.js`; otherwise the tests hit the real `taskr.db` file.
-- Create the schema once with `createSchema(db)` from `tests/schema.js`, and clear every table in `beforeEach` so each test starts from a known state. Insert only the rows a test needs.
+- Tests run against an **in-memory SQLite database**, so no external setup is needed. `src/db/connection.js` uses `:memory:` when `NODE_ENV` is `test`.
+- Set `process.env.NODE_ENV = 'test'` on the first line, **before** requiring `src/app` or `src/db/connection`; otherwise the tests hit the real `taskr.db` file.
+- Create the schema once with `createSchema(db)` from `src/db/schema.js`, and clear every table in `beforeEach` so each test starts from a known state. Insert only the rows a test needs.
 - Never depend on `npm run db:seed`, a running server, network access or environment variables beyond `NODE_ENV`.
 
 ```js
 process.env.NODE_ENV = 'test';
 
 const request = require('supertest');
-const app = require('../index');
-const { db } = require('../DB');
-const { createSchema } = require('./schema');
+const app = require('../src/app');
+const { db } = require('../src/db/connection');
+const { createSchema } = require('../src/db/schema');
 
 beforeAll(() => {
   createSchema(db);

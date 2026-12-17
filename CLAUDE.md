@@ -6,17 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Taskr API: a REST API for task management (users, projects, tasks, comments, tags). Node.js, Express 5, SQLite via `better-sqlite3` (synchronous API), Jest + supertest. CommonJS modules, no build step, no linter configured.
 
-This codebase has intentional structural problems (see "Known debt" below) that will be addressed in a future refactor. Understand the current state, but don't reinforce the bad patterns:
-
-- Don't copy existing code just because it's there. When adding or changing code, don't add more inline SQL or inline validation to `routes.js`, don't add more routes to `index.js`, and don't add to the circular dependency, the duplicated helpers, or `misc/`.
-- Prefer the direction the TODOs point to (per-resource route modules, a data-access layer, shared validation), but keep changes scoped to the task. Don't start the broader refactor unless asked.
-- When a task requires touching a bad pattern, call it out instead of quietly spreading it.
+All source code lives in `src/`, split into layers: routes → services → db/queries.
 
 ## Never do these things
 
-- **Never add new route logic to `routes.js`.** It is already too large. New routes belong in a dedicated route file.
-- **Never add new utility functions to `utils.js`** without first checking whether they belong in a more specific module.
-- **Never import from a file in `misc/`.** That code is dead and scheduled for removal. (`index.js` and `routes.js` currently import `PORT` and `VALID_TASK_STATUSES` from `misc/constants.js`; don't add new imports from it.)
+- **Never put SQL or `db` access outside `src/db/`.** Queries go in `src/db/queries/<resources>.js`.
+- **Never put validation or business logic in a route handler.** Handlers read the request, call one service function, and send the response.
+- **Never call `db` or a query file from a route.** Routes only talk to services.
+- **Never add a generic helper to `src/utils/`** without first checking whether it belongs in a specific service.
+- **Never use non-kebab-case file names.** Use lowercase plural names for resource files (`tasks.js`) and kebab-case for everything else (`error-handler.js`).
 
 ## Context files
 
@@ -31,7 +29,7 @@ Read the matching file before starting these tasks:
 npm install
 npm run db:seed        # create schema + sample data in ./taskr.db (skips if users exist)
 npm run db:reset       # delete taskr.db and re-seed
-npm run dev            # node --watch, port 3000 (PORT env overrides)
+npm run dev            # node --watch src/server.js, port 3000 (PORT env overrides)
 npm start
 npm test               # all tests
 npm run test:watch
@@ -43,25 +41,39 @@ Health check: `GET http://localhost:3000/health`.
 
 ## Architecture
 
-- `index.js` builds the Express app, mounts `routes.js`, and only calls `listen()` when run directly (`require.main === module`). Tests import the app from here. A couple of routes (`/`, `/webhooks/task-update`) are defined in `index.js` instead of `routes.js`.
-- `routes.js` holds every resource's routes in one router. Most handlers run SQL inline against `db` with validation inline. Exceptions: `/users` routes delegate to `UserController.js`; task list/detail use `get-tasks.js`; project detail uses `projectHelpers.getProjectStats`.
-- `DB.js` exports a single shared `db` connection. Path is `:memory:` when `NODE_ENV === 'test'`, otherwise `DB_PATH` or `taskr.db`. Foreign keys are on.
-- Auth (`auth.js`) is a stub: `x-api-key` header must equal `API_KEY` env (default `dev-key`). It's applied only to `DELETE /users/:id` and `DELETE /projects/:id`.
-- Errors: handlers mostly respond directly with `{ error: message }`; `UserController` throws errors with a `.status` property that routes translate. Unique-constraint violations are detected by `err.message.includes('UNIQUE')` and mapped to 409.
-- Task status values come from `VALID_TASK_STATUSES` in `misc/constants.js` and are also enforced by a CHECK constraint. `PUT /tasks/:id` sets/clears `completed_at` when status changes to/from `completed`.
+```
+src/
+  app.js          builds the Express app, mounts routers, exports app (tests import this)
+  server.js       starts the server (app.listen)
+  config.js       env settings: env, port, dbPath, apiKey
+  routes/         one Express router per resource, exported by name (usersRouter, tasksRouter, ...)
+  services/       validation and business rules; throw httpError(status, message)
+  db/
+    connection.js the single shared better-sqlite3 connection
+    schema.js     createSchema(db): the only schema definition (used by seed and tests)
+    seed.js       sample data script
+    queries/      prepared SQL, one function per statement, no business rules
+  middleware/     auth, request-logger, error-handler
+  utils/          constants (TASK_STATUSES), validation, http-error
+```
 
-## Schema and tests
+- **Request flow:** a route handler calls a service. The service validates the input, calls query functions (including another resource's queries when it needs to, e.g. tasks checks that a project exists), and returns data or throws `httpError`. The handler forwards any error to `next(err)`. `middleware/error-handler.js` responds with `{ error: message }` and `err.status`, or 500 if none is set, and only logs the stack for errors of 500 and above.
+- **Nested resources:** `/tasks/:id/comments` (`commentsRouter`) and `/tasks/:id/tags` (`taskTagsRouter` in `routes/tags.js`) use `mergeParams`. They're mounted before `/tasks` in `src/app.js`.
+- **Database:** `src/db/connection.js` uses `:memory:` when `NODE_ENV === 'test'`, otherwise `DB_PATH` or `taskr.db`. Foreign keys are on.
+- **Auth:** `middleware/auth.js` is a stub. The `x-api-key` header must equal `API_KEY` (default `dev-key`). It's applied only to `DELETE /users/:id` and `DELETE /projects/:id`.
+- **Conflicts:** services map UNIQUE-constraint errors to 409 with `isUniqueViolation` from `utils/http-error.js`.
+- **Tasks:** task statuses are `TASK_STATUSES` in `utils/constants.js`, also enforced by a CHECK constraint. `services/tasks.updateTask` sets `completed_at` when the status changes to `completed`, and clears it when the status changes away from `completed`.
 
-- The schema is defined twice: `db/seed.js` (for the real DB) and `tests/schema.js` (for tests). Change both together.
-- Tests set `process.env.NODE_ENV = 'test'` **before** requiring `../index`/`../DB`, so the in-memory DB is used. Each file calls `createSchema(db)` in `beforeAll` and wipes all tables in `beforeEach`.
-- Test files must follow the naming pattern `<resource>.test.js` (e.g. `tasks.test.js`, `tags.test.js`). The current inconsistent names (`userTest.js`, `test-projects.js`) are a known problem and will be standardized; don't copy them.
-- Jest `testMatch` in `package.json` lists files explicitly: `tests/*.test.js`, `tests/userTest.js`, `tests/test-projects.js`. Files not matching these won't run, which is another reason to use `<resource>.test.js`.
+## Tests
 
-## Known debt (intentional, for refactoring practice)
+- One file per resource: `tests/<resources>.test.js`. Jest runs only `tests/*.test.js`.
+- Tests set `process.env.NODE_ENV = 'test'` **before** requiring `../src/app` and `../src/db/connection`, so the in-memory DB is used. Each file calls `createSchema(db)` from `../src/db/schema` in `beforeAll` and wipes all tables in `beforeEach`.
 
-- `routes.js` TODOs: split per resource, add a repository layer, extract validation middleware.
-- Circular dependency: `projectHelpers.formatProjectSummary` lazily requires `routes.js` for `getTasksForProject`; `routes.js` lazily requires `projectHelpers`. Keep requires lazy unless you remove the cycle.
-- Duplicated query helpers (`getUserById` exists in both `DB.js` and `UserController.js`); `misc/constants.js` contains helpers (`paginate`, `formatError`) that duplicate inline logic in `routes.js`.
-- `UserController.createUser` sends a welcome email via `sendEmail.js` (a console-logging stub).
-- `misc/oldRoutes.js` and `misc/temp.js` are dead code (not imported anywhere).
-- Inconsistent file naming (`DB.js`, `UserController.js`, `get-tasks.js`, `projectHelpers.js`).
+## Known debt
+
+These were kept on purpose during the refactor, so behavior didn't change:
+
+- `PUT /users/:id` with a duplicate email returns 500, not 409.
+- `PUT /tasks/:id` and `PUT /projects/:id` don't check that the ids they reference exist.
+- Non-numeric `:id` values become `NaN` and show up as a 404.
+- Auth is a static API-key stub. `services/email.js` only logs to the console. The welcome email is sent from `services/users.createUser`.
