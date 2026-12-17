@@ -102,6 +102,31 @@ describe('GET /tasks?tag=', () => {
     expect(res.body).toHaveLength(3);
   });
 
+  test('includes each task\'s tags in the list', async () => {
+    const res = await request(app).get('/tasks');
+    expect(res.status).toBe(200);
+    const byTitle = Object.fromEntries(res.body.map((t) => [t.title, t.tags.map((tag) => tag.name).sort()]));
+    expect(byTitle).toEqual({
+      'Fix login': ['backend', 'urgent'],
+      'Write docs': ['docs'],
+      'Old bug': ['urgent']
+    });
+    expect(res.body[0].tags[0]).toEqual({ id: expect.any(Number), name: expect.any(String) });
+  });
+
+  test('shows an empty tag list for an untagged task', async () => {
+    db.prepare("INSERT INTO tasks (id, title) VALUES (4, 'Untagged')").run();
+    const res = await request(app).get('/tasks');
+    const untagged = res.body.find((t) => t.title === 'Untagged');
+    expect(untagged.tags).toEqual([]);
+  });
+
+  test('includes all of a task\'s tags even when filtering by one of them', async () => {
+    const res = await request(app).get('/tasks?tag=backend');
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].tags.map((t) => t.name).sort()).toEqual(['backend', 'urgent']);
+  });
+
   test('combines the tag filter with the status filter', async () => {
     const res = await request(app).get('/tasks?tag=urgent&status=active');
     expect(res.status).toBe(200);

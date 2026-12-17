@@ -18,6 +18,15 @@ function findByTaskId(taskId) {
   ).all(taskId);
 }
 
+// Returns [{ task_id, id, name }] for all the given tasks in one query.
+function findByTaskIds(taskIds) {
+  if (taskIds.length === 0) return [];
+  const placeholders = taskIds.map(() => '?').join(', ');
+  return db.prepare(
+    `SELECT tt.task_id, t.* FROM tags t JOIN task_tags tt ON tt.tag_id = t.id WHERE tt.task_id IN (${placeholders})`
+  ).all(taskIds);
+}
+
 function attachToTask(taskId, tagId) {
   db.prepare('INSERT INTO task_tags (task_id, tag_id) VALUES (?, ?)').run(taskId, tagId);
 }
@@ -27,4 +36,4 @@ function detachFromTask(taskId, tagId) {
   return db.prepare('DELETE FROM task_tags WHERE task_id = ? AND tag_id = ?').run(taskId, tagId).changes;
 }
 
-module.exports = { findAll, findById, insert, findByTaskId, attachToTask, detachFromTask };
+module.exports = { findAll, findById, insert, findByTaskId, findByTaskIds, attachToTask, detachFromTask };

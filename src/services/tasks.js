@@ -38,7 +38,7 @@ function listTasks({ status, project_id, assignee_id, tag, page, page_size }) {
   assertValidStatus(status);
   const limit = Math.min(MAX_PAGE_SIZE, parseInt(page_size) || DEFAULT_PAGE_SIZE);
   const offset = ((parseInt(page) || 1) - 1) * limit;
-  return tasksQueries.findMany({
+  const tasks = tasksQueries.findMany({
     status: status || undefined,
     projectId: project_id ? parseInt(project_id) : undefined,
     assigneeId: assignee_id ? parseInt(assignee_id) : undefined,
@@ -46,6 +46,16 @@ function listTasks({ status, project_id, assignee_id, tag, page, page_size }) {
     limit,
     offset
   });
+  return withTags(tasks);
+}
+
+// Adds a `tags` array to every task, loading all tags with one query.
+function withTags(tasks) {
+  const tagsByTask = new Map(tasks.map((task) => [task.id, []]));
+  for (const { task_id, ...tag } of tagsQueries.findByTaskIds([...tagsByTask.keys()])) {
+    tagsByTask.get(task_id).push(tag);
+  }
+  return tasks.map((task) => ({ ...task, tags: tagsByTask.get(task.id) }));
 }
 
 function getTask(id) {
