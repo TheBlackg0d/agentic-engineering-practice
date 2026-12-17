@@ -78,7 +78,59 @@ describe('POST /tasks/:id/tags', () => {
   test('rejects a request without a tag', async () => {
     const res = await request(app).post('/tasks/1/tags').send({});
     expect(res.status).toBe(400);
-    expect(res.body.error).toBe('tag_id is required');
+    expect(res.body.error).toBe('tag_id or name is required');
+  });
+
+  test('rejects a request with a blank tag name', async () => {
+    const res = await request(app).post('/tasks/1/tags').send({ name: '   ' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('tag_id or name is required');
+  });
+
+  test('applies an existing tag by name', async () => {
+    const res = await request(app).post('/tasks/1/tags').send({ name: 'urgent' });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ task_id: 1, tag_id: 1 });
+  });
+
+  test('reuses an existing tag when the name differs only in case and spacing', async () => {
+    const res = await request(app).post('/tasks/1/tags').send({ name: '  Urgent ' });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ task_id: 1, tag_id: 1 });
+    const tags = await request(app).get('/tags');
+    expect(tags.body).toHaveLength(1);
+  });
+
+  test('creates the tag when the name is new', async () => {
+    const res = await request(app).post('/tasks/1/tags').send({ name: 'Hotfix' });
+    expect(res.status).toBe(201);
+    expect(res.body.task_id).toBe(1);
+    const tags = await request(app).get('/tags');
+    const hotfix = tags.body.find((t) => t.name === 'hotfix');
+    expect(hotfix).toBeDefined();
+    expect(res.body.tag_id).toBe(hotfix.id);
+  });
+
+  test('rejects applying the same tag twice by name', async () => {
+    await request(app).post('/tasks/1/tags').send({ name: 'urgent' });
+    const res = await request(app).post('/tasks/1/tags').send({ name: 'urgent' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('tag already applied to this task');
+  });
+
+  test('does not create a tag when the task does not exist', async () => {
+    const res = await request(app).post('/tasks/999/tags').send({ name: 'orphan' });
+    expect(res.status).toBe(404);
+    const tags = await request(app).get('/tags');
+    expect(tags.body.map((t) => t.name)).not.toContain('orphan');
+  });
+
+  test('uses tag_id when both tag_id and name are sent', async () => {
+    const res = await request(app).post('/tasks/1/tags').send({ tag_id: 1, name: 'other' });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ task_id: 1, tag_id: 1 });
+    const tags = await request(app).get('/tags');
+    expect(tags.body.map((t) => t.name)).toEqual(['urgent']);
   });
 
   test('returns 404 when the tag does not exist', async () => {

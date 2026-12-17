@@ -8,6 +8,10 @@ function findById(id) {
   return db.prepare('SELECT * FROM tags WHERE id = ?').get(id);
 }
 
+function findByName(name) {
+  return db.prepare('SELECT * FROM tags WHERE name = ?').get(name);
+}
+
 function insert({ name }) {
   return db.prepare('INSERT INTO tags (name) VALUES (?)').run(name).lastInsertRowid;
 }
@@ -36,4 +40,4 @@ function detachFromTask(taskId, tagId) {
   return db.prepare('DELETE FROM task_tags WHERE task_id = ? AND tag_id = ?').run(taskId, tagId).changes;
 }
 
-module.exports = { findAll, findById, insert, findByTaskId, findByTaskIds, attachToTask, detachFromTask };
+module.exports = { findAll, findById, findByName, insert, findByTaskId, findByTaskIds, attachToTask, detachFromTask };
