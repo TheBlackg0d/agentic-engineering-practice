@@ -1,12 +1,6 @@
-const Database = require('better-sqlite3');
+// TEMPORARY shim during the refactor: re-exports the single connection from src/db.
+const { db } = require('./src/db/connection');
 
-const dbPath = process.env.NODE_ENV === 'test' ? ':memory:' : (process.env.DB_PATH || 'taskr.db');
-const db = new Database(dbPath);
-
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-
-// These query functions belong in a repository layer, not in the DB connection file
 function getUserById(id) {
   return db.prepare('SELECT * FROM users WHERE id = ?').get(id);
 }
