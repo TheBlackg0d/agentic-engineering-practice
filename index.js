@@ -1,7 +1,9 @@
 const express = require('express');
 const { PORT } = require('./misc/constants');
 const router = require('./routes');
-const { requestLogger, errorHandler } = require('./middleware');
+const { requestLogger } = require('./middleware');
+const { errorHandler } = require('./src/middleware/error-handler');
+const { usersRouter } = require('./src/routes/users');
 
 const app = express();
 
@@ -19,6 +21,7 @@ app.post('/webhooks/task-update', (req, res) => {
   res.json({ received: true });
 });
 
+app.use('/users', usersRouter);
 app.use(router);
 app.use(errorHandler);
 
