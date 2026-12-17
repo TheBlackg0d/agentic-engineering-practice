@@ -4,6 +4,7 @@ const router = require('./routes');
 const { requestLogger } = require('./middleware');
 const { errorHandler } = require('./src/middleware/error-handler');
 const { usersRouter } = require('./src/routes/users');
+const { projectsRouter } = require('./src/routes/projects');
 
 const app = express();
 
@@ -22,6 +23,7 @@ app.post('/webhooks/task-update', (req, res) => {
 });
 
 app.use('/users', usersRouter);
+app.use('/projects', projectsRouter);
 app.use(router);
 app.use(errorHandler);
 
