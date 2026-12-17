@@ -3,6 +3,10 @@ const tasksQueries = require('../db/queries/tasks');
 const { httpError, isUniqueViolation } = require('../utils/http-error');
 const { isNonEmptyString } = require('../utils/validation');
 
+function normalizeTagName(name) {
+  return name.toLowerCase().trim();
+}
+
 function listTags() {
   return tagsQueries.findAll();
 }
@@ -11,7 +15,7 @@ function createTag({ name }) {
   if (!name || !isNonEmptyString(name)) throw httpError(400, 'name is required');
   let id;
   try {
-    id = tagsQueries.insert({ name: name.toLowerCase().trim() });
+    id = tagsQueries.insert({ name: normalizeTagName(name) });
   } catch (err) {
     if (isUniqueViolation(err)) throw httpError(409, 'tag already exists');
     throw err;
@@ -41,4 +45,4 @@ function removeTagFromTask(taskId, tagId) {
   return { deleted: true };
 }
 
-module.exports = { listTags, createTag, addTagToTask, removeTagFromTask };
+module.exports = { normalizeTagName, listTags, createTag, addTagToTask, removeTagFromTask };

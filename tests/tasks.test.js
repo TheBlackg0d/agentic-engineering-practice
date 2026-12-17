@@ -54,6 +54,61 @@ describe('GET /tasks', () => {
   });
 });
 
+describe('GET /tasks?tag=', () => {
+  beforeEach(() => {
+    db.prepare("INSERT INTO tasks (id, title, status) VALUES (1, 'Fix login', 'active')").run();
+    db.prepare("INSERT INTO tasks (id, title, status) VALUES (2, 'Write docs', 'active')").run();
+    db.prepare("INSERT INTO tasks (id, title, status) VALUES (3, 'Old bug', 'completed')").run();
+    db.prepare("INSERT INTO tags (id, name) VALUES (1, 'urgent'), (2, 'backend'), (3, 'docs')").run();
+    // Task 1: urgent + backend. Task 2: docs. Task 3: urgent.
+    db.prepare('INSERT INTO task_tags (task_id, tag_id) VALUES (1, 1), (1, 2), (2, 3), (3, 1)').run();
+  });
+
+  const titles = (res) => res.body.map((t) => t.title).sort();
+
+  test('returns only tasks with the given tag', async () => {
+    const res = await request(app).get('/tasks?tag=urgent');
+    expect(res.status).toBe(200);
+    expect(titles(res)).toEqual(['Fix login', 'Old bug']);
+  });
+
+  test('matches the tag name regardless of case', async () => {
+    const res = await request(app).get('/tasks?tag=URGENT');
+    expect(res.status).toBe(200);
+    expect(titles(res)).toEqual(['Fix login', 'Old bug']);
+  });
+
+  test('returns only tasks that have every tag in a comma-separated list', async () => {
+    const res = await request(app).get('/tasks?tag=urgent,backend');
+    expect(res.status).toBe(200);
+    expect(titles(res)).toEqual(['Fix login']);
+  });
+
+  test('returns only tasks that have every tag when the parameter is repeated', async () => {
+    const res = await request(app).get('/tasks?tag=urgent&tag=backend');
+    expect(res.status).toBe(200);
+    expect(titles(res)).toEqual(['Fix login']);
+  });
+
+  test('returns an empty list for a tag that does not exist', async () => {
+    const res = await request(app).get('/tasks?tag=nope');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+  });
+
+  test('ignores an empty tag filter', async () => {
+    const res = await request(app).get('/tasks?tag=');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(3);
+  });
+
+  test('combines the tag filter with the status filter', async () => {
+    const res = await request(app).get('/tasks?tag=urgent&status=active');
+    expect(res.status).toBe(200);
+    expect(titles(res)).toEqual(['Fix login']);
+  });
+});
+
 describe('POST /tasks', () => {
   test('creates a task with valid data', async () => {
     const res = await request(app)

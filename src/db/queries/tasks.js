@@ -1,6 +1,7 @@
 const { db } = require('../connection');
 
-function findMany({ status, projectId, assigneeId, limit = 20, offset = 0 } = {}) {
+// tagNames: tasks must carry every tag in the list (matched by exact, already-normalized name).
+function findMany({ status, projectId, assigneeId, tagNames = [], limit = 20, offset = 0 } = {}) {
   let query = 'SELECT * FROM tasks';
   const conditions = [];
   const params = [];
@@ -16,6 +17,15 @@ function findMany({ status, projectId, assigneeId, limit = 20, offset = 0 } = {}
   if (assigneeId) {
     conditions.push('assignee_id = ?');
     params.push(assigneeId);
+  }
+  if (tagNames.length) {
+    const placeholders = tagNames.map(() => '?').join(', ');
+    conditions.push(
+      `id IN (SELECT tt.task_id FROM task_tags tt JOIN tags t ON t.id = tt.tag_id
+              WHERE t.name IN (${placeholders})
+              GROUP BY tt.task_id HAVING COUNT(DISTINCT t.id) = ?)`
+    );
+    params.push(...tagNames, tagNames.length);
   }
   if (conditions.length) {
     query += ' WHERE ' + conditions.join(' AND ');
