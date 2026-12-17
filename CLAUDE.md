@@ -70,6 +70,7 @@ routes/  →  services/  →  db/queries/  →  db/connection.js
 - **Database:** `src/db/connection.js` uses `:memory:` when `NODE_ENV === 'test'`, otherwise `DB_PATH` or `taskr.db`. Foreign keys are on.
 - **Auth:** `middleware/auth.js` is a stub. The `x-api-key` header must equal `API_KEY` (default `dev-key`). It's applied only to `DELETE /users/:id` and `DELETE /projects/:id`.
 - **Conflicts:** services map UNIQUE-constraint errors to 409 with `isUniqueViolation` from `utils/http-error.js`.
+- **Tags:** `GET /tasks` adds a `tags` array to every task, loaded with one batched query (`queries/tags.findByTaskIds`). `?tag=a,b` filters to tasks that have all of the listed tags; the filter is applied in SQL by `queries/tasks.findMany`, so paging still works. Tag names are always normalized with `services/tags.normalizeTagName` (lowercase, trimmed). `POST /tasks/:id/tags` takes `tag_id` or `name`, and creates the tag if the name is new.
 - **Tasks:** task statuses are `TASK_STATUSES` in `utils/constants.js`, also enforced by a CHECK constraint. `services/tasks.updateTask` sets `completed_at` when the status changes to `completed`, and clears it when the status changes away from `completed`.
 
 ## Naming conventions

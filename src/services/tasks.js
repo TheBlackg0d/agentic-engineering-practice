@@ -3,6 +3,7 @@ const projectsQueries = require('../db/queries/projects');
 const usersQueries = require('../db/queries/users');
 const tagsQueries = require('../db/queries/tags');
 const commentsQueries = require('../db/queries/comments');
+const { normalizeTagName } = require('./tags');
 const { TASK_STATUSES } = require('../utils/constants');
 const { httpError } = require('../utils/http-error');
 const { isNonEmptyString } = require('../utils/validation');
@@ -22,17 +23,39 @@ function findOrThrow(id) {
   return task;
 }
 
-function listTasks({ status, project_id, assignee_id, page, page_size }) {
+// Accepts ?tag=a,b or ?tag=a&tag=b; returns unique normalized names, empty values dropped.
+function parseTagFilter(tag) {
+  if (tag === undefined) return [];
+  const values = Array.isArray(tag) ? tag : [tag];
+  const names = values
+    .flatMap((value) => String(value).split(','))
+    .map(normalizeTagName)
+    .filter((name) => name.length > 0);
+  return [...new Set(names)];
+}
+
+function listTasks({ status, project_id, assignee_id, tag, page, page_size }) {
   assertValidStatus(status);
   const limit = Math.min(MAX_PAGE_SIZE, parseInt(page_size) || DEFAULT_PAGE_SIZE);
   const offset = ((parseInt(page) || 1) - 1) * limit;
-  return tasksQueries.findMany({
+  const tasks = tasksQueries.findMany({
     status: status || undefined,
     projectId: project_id ? parseInt(project_id) : undefined,
     assigneeId: assignee_id ? parseInt(assignee_id) : undefined,
+    tagNames: parseTagFilter(tag),
     limit,
     offset
   });
+  return withTags(tasks);
+}
+
+// Adds a `tags` array to every task, loading all tags with one query.
+function withTags(tasks) {
+  const tagsByTask = new Map(tasks.map((task) => [task.id, []]));
+  for (const { task_id, ...tag } of tagsQueries.findByTaskIds([...tagsByTask.keys()])) {
+    tagsByTask.get(task_id).push(tag);
+  }
+  return tasks.map((task) => ({ ...task, tags: tagsByTask.get(task.id) }));
 }
 
 function getTask(id) {

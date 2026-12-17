@@ -28,6 +28,28 @@ The server starts on port 3000. Visit `http://localhost:3000/health` to confirm 
 | Tasks | `/tasks` |
 | Comments | `/tasks/:id/comments` |
 | Tags | `/tags` |
+| Task tags | `/tasks/:id/tags` |
+
+### Tagging tasks
+
+```bash
+# Tag a task by name (the tag is created if it doesn't exist yet)
+curl -X POST localhost:3000/tasks/1/tags -H 'Content-Type: application/json' -d '{"name": "urgent"}'
+
+# Or by id
+curl -X POST localhost:3000/tasks/1/tags -H 'Content-Type: application/json' -d '{"tag_id": 3}'
+
+# Remove a tag
+curl -X DELETE localhost:3000/tasks/1/tags/3
+```
+
+### Filtering tasks
+
+`GET /tasks` accepts `status`, `project_id`, `assignee_id`, `tag`, `page` and `page_size`. Every task in the list includes its `tags`.
+
+- `?tag=urgent` returns tasks tagged `urgent`. Matching ignores case.
+- `?tag=urgent,backend` (or `?tag=urgent&tag=backend`) returns tasks that have **all** the listed tags.
+- An unknown tag returns an empty list.
 
 ---
 
